@@ -221,7 +221,7 @@ export const tradeShowPage = {
   eyebrow: "US TRADE SHOW SUPPORT",
   h1: "Your Local Production Team for US Trade Shows",
   lead:
-    "Booth production, graphics, rentals, AV, staffing, freight, drayage, merchandise and on-site coordination through one US partner.",
+    "Exhibitor and on-site support for international teams: booth production, graphics, rentals, AV, staffing, freight and drayage coordination, merchandise and dismantling. Share your event, US city, dates, booth size and required services so we can check local availability, venue requirements and the project scope before quoting.",
   bullets: [
     "Booth production and installation",
     "Graphics, print and branding",
