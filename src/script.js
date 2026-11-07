@@ -1,8 +1,30 @@
+
+  // Send a clean page address; campaign labels are separate from contact/form query strings.
+  function analyticsContext() {
+    const context = {
+      page_location: location.origin + location.pathname,
+      page_referrer: '',
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false
+    };
+    try { const ref = new URL(document.referrer); context.page_referrer = ref.origin + ref.pathname; } catch (_) {}
+    const query = new URLSearchParams(location.search);
+    for (const [utm, field] of Object.entries({utm_source:'campaign_source', utm_medium:'campaign_medium', utm_campaign:'campaign_name', utm_content:'campaign_content', utm_term:'campaign_term'})) {
+      const value = query.get(utm);
+      if (value && /^[a-zA-Z0-9_. -]{1,100}$/.test(value) && !/\d{7}/.test(value)) context[field] = value;
+    }
+    if (query.get('codex_test') === 'seo_20261107') { context.debug_mode = true; context.test_run = 'seo_20261107'; }
+    return context;
+  }
+  function analyticsPage() {
+    return {site: location.hostname.replace(/^www\./, ''), language: document.documentElement.lang || 'en', page_path: location.pathname};
+  }
 const dataLayer = (window.dataLayer = window.dataLayer || []);
 const measurementId = document.querySelector('meta[name="ga4-measurement-id"]')?.content?.trim() || "";
 const productionHost = ["usaeventpartner.com", "www.usaeventpartner.com"].includes(window.location.hostname);
 const consentKey = "usa_event_partner_analytics_consent_v1";
 let analyticsEnabled = false;
+  let analyticsLoaded = false;
 
 window.gtag = window.gtag || function gtag(){ dataLayer.push(arguments); };
 
@@ -17,6 +39,10 @@ const writeConsent = (value) => {
 const enableAnalytics = () => {
   if (!productionHost || !measurementId || analyticsEnabled) return;
   analyticsEnabled = true;
+    window["ga-disable-" + measurementId] = false;
+    window.gtag("consent", "update", { analytics_storage: "granted" });
+    if (analyticsLoaded) return;
+    analyticsLoaded = true;
   window.gtag("consent", "default", {
     analytics_storage: "denied",
     ad_storage: "denied",
@@ -29,14 +55,15 @@ const enableAnalytics = () => {
   script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
   document.head.appendChild(script);
   window.gtag("js", new Date());
-  window.gtag("config", measurementId, { anonymize_ip: true });
+  window.gtag("config", measurementId, { ...analyticsContext(), anonymize_ip: true });
 };
 
-const mountConsent = () => {
+const mountConsent = (settings = false) => {
+    if (document.querySelector(".analytics-consent")) return;
   if (!productionHost || !measurementId) return;
   const stored = readConsent();
-  if (stored === "granted") { enableAnalytics(); return; }
-  if (stored === "denied") return;
+  if (stored === "granted") { enableAnalytics(); if (!settings) return; }
+  if (stored === "denied" && !settings) return;
   const banner = document.createElement("aside");
   banner.className = "analytics-consent";
   banner.setAttribute("aria-label", "Analytics preferences");
@@ -46,6 +73,16 @@ const mountConsent = () => {
     if (!choice) return;
     writeConsent(choice);
     if (choice === "granted") enableAnalytics();
+      else {
+        analyticsEnabled = false;
+        window["ga-disable-" + measurementId] = true;
+        window.gtag("consent", "update", { analytics_storage: "denied" });
+        for (const part of document.cookie.split(';')) {
+          const name = part.split('=')[0].trim();
+          if (!/^_ga(?:_|$)/.test(name)) continue;
+          for (const domain of ['', location.hostname, '.' + location.hostname]) document.cookie = name + '=; Max-Age=0; path=/' + (domain ? '; domain=' + domain : '');
+        }
+      }
     banner.remove();
   });
   document.body.append(banner);
@@ -53,7 +90,7 @@ const mountConsent = () => {
 
 const track = (event, params = {}) => {
   const safe = { ...params };
-  if (analyticsEnabled) window.gtag("event", event, safe);
+  if (analyticsEnabled) window.gtag("event", event, { ...analyticsPage(), ...safe });
   else if (!productionHost) dataLayer.push({ event, ...safe });
 };
 
@@ -65,6 +102,14 @@ const normalizedEventName = (name) => ({
 }[name] || name);
 
 mountConsent();
+  if (productionHost) {
+    const settings = document.createElement('button');
+    settings.type = 'button';
+    settings.className = 'analytics-settings';
+    settings.textContent = document.documentElement.lang === 'ru' ? 'Настройки аналитики' : document.documentElement.lang === 'ka' ? 'ანალიტიკის პარამეტრები' : 'Analytics preferences';
+    settings.addEventListener('click', () => mountConsent(true));
+    (document.querySelector('footer') || document.body).appendChild(settings);
+  }
 
 const menuToggle = document.querySelector("[data-menu-toggle]");
 const menu = document.querySelector("[data-menu]");
@@ -120,6 +165,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
   startFormSession();
   window.addEventListener("pageshow", startFormSession);
   let formStarted = false;
+  let submitting = false;
   form.addEventListener("focusin", () => {
     if (!startedAt?.value) startFormSession();
     if (!formStarted) {
@@ -130,12 +176,14 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitting) return;
     const submit = form.querySelector("[data-submit-button]");
     const status = form.querySelector("[data-form-status]");
     status.textContent = "";
     status.className = "form-status";
 
     if (!form.reportValidity()) return;
+    submitting = true;
     submit.disabled = true;
     submit.textContent = "Sending…";
 
@@ -160,6 +208,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
       status.textContent = "We couldn’t send the brief. Please email order@swaggy.agency directly.";
       status.classList.add("is-error");
     } finally {
+      submitting = false;
       submit.disabled = false;
       submit.innerHTML = 'Send Your Brief <span aria-hidden="true">↗</span>';
     }
