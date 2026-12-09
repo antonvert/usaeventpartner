@@ -46,6 +46,9 @@ jobs:
       - name: Verify unified SWARM sender and GA4 lead events
         run: node scripts/check-lead-events.mjs
 
+      - name: Strengthen retained content and verify SEO design forms and tracking
+        run: node scripts/strengthen-clusters.mjs
+
       - name: Deploy to Cloudflare Workers
         if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         run: npx wrangler deploy
@@ -53,3 +56,4 @@ jobs:
       - name: Production configuration missing
         if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
         run: echo "::warning::Build passed, but deployment was skipped because Cloudflare credentials are not configured."
+
