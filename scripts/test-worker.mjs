@@ -1,3 +1,4 @@
+import './cloudflare-email-test.mjs';
 import assert from "node:assert/strict";
 import worker from "../src/_worker.js";
 
