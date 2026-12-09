@@ -1,3 +1,38 @@
+(function(){
+ if(window.SwarmLeadMetrics)return;
+ const cluster=(path,domain)=>{
+  let p;try{p=decodeURIComponent(path).toLowerCase();}catch{p=path.toLowerCase();}
+  if(/^\/(?:[a-z]{2}\/)?$/.test(p))return'Главная';
+  if(['eventpartner.ge','usaeventpartner.com'].includes(domain))return /merch|giveaway|event-kits|apparel/.test(p)?'Event Merch':'Event Услуги';
+  if(/\/hr(?:\/|$)|welcome|onboard|employee|staff|office-merch|hackathon|new-year|christmas|summer-corporate/.test(p))return'HR';
+  if(/\/events?(?:\/|-)|conference|exhibiti|trade-show|igaming-merchandise|\/venues?\//.test(p))return'Event Merch';
+  if(/printing|branding-options|\/methods?\/|embroid|engrav|silkscreen|sublimat|screen-vs|dtf/.test(p))return'Нанесение';
+  if(/\/products?\/|\/types?\/|\/bundles?\/|gift-sets|t-shirts|hoodies|bottles|lanyards|notebooks|\/materials\//.test(p))return'Товары';
+  if(/\/cities\/|\/regions?\/|\/countries\/|local-merch|region-compare/.test(p))return'География';
+  if(/privacy|terms|policy|site-map|library|contact/.test(p))return'Служебные страницы';
+  return'Страницы без определённой темы';
+ };
+ const context=()=>({site_domain:window.location.hostname.replace(/^www\./,''),page_path:(window.location.pathname||'/'),page_location:(window.location.origin||'')+(window.location.pathname||'/'),page_language:(document.documentElement?.lang||'en').split('-')[0],page_cluster:window.SWARM_ANALYTICS_CONFIG?.pageTopics?.[(window.location.pathname||'/')]||cluster((window.location.pathname||'/'),window.location.hostname.replace(/^www\./,''))});
+ const seen=new Set();let lastLead=0;
+ window.SwarmLeadMetrics={cluster,context,prepare(event,details={}){
+  if(event==='form_submit')return null;
+  if(event==='click_messenger'&&details.messenger==='telegram')event='click_telegram';
+  if(event==='generate_lead'){
+   const id=details.request_id;if(id){if(seen.has(id))return null;seen.add(id);}else{const now=Date.now();if(now-lastLead<1000)return null;lastLead=now;}
+  }
+  const safe={};for(const[k,v]of Object.entries(details))if(['lead_source','messenger','http_status','request_id','page_context','event_label','label','page'].includes(k)&&['string','number'].includes(typeof v))safe[k]=String(v).slice(0,100);
+  if(new URLSearchParams((window.location.search||'')).get('swarm_test')==='1'&&['generate_lead','click_email','click_telegram'].includes(event))event='swarm_test_'+event;
+  return{event,params:{...context(),...safe}};
+ },bindContacts(send){
+  if(window.__swarmContactsMounted)return;window.__swarmContactsMounted=true;
+  document.addEventListener('click',event=>{const a=event.target?.closest?.('a[href]');if(!a)return;const href=a.getAttribute('href')||'';if(/^mailto:/i.test(href))send('click_email');else if(/^https?:\/\/(?:www\.)?t\.me\//i.test(href))send('click_telegram',{messenger:'telegram'});});
+ }};
+})();
+
+
+
+
+
 
   // Send a clean page address; campaign labels are separate from contact/form query strings.
   function analyticsContext() {
@@ -89,10 +124,13 @@ const mountConsent = (settings = false) => {
 };
 
 const track = (event, params = {}) => {
+    const tracked=window.SwarmLeadMetrics.prepare(event,params);if(!tracked)return;event=tracked.event;params=tracked.params;
   const safe = { ...params };
   if (analyticsEnabled) window.gtag("event", event, { ...analyticsPage(), ...safe });
   else if (!productionHost) dataLayer.push({ event, ...safe });
 };
+
+window.SwarmLeadMetrics.bindContacts(track);
 
 const normalizedEventName = (name) => ({
   telegram_click: "click_messenger",
@@ -133,6 +171,7 @@ document.addEventListener("click", (event) => {
   const target = event.target.closest("[data-event]");
   if (!target) return;
   const eventName = normalizedEventName(target.dataset.event);
+      if(['click_email','click_messenger','click_telegram'].includes(eventName))return;
   track(eventName, {
     label: target.dataset.eventLabel || target.textContent.trim().slice(0, 80),
     messenger: eventName === "click_messenger" ? "telegram" : ""
@@ -190,6 +229,7 @@ document.querySelectorAll("[data-lead-form]").forEach((form) => {
     try {
       const formData = new FormData(form);
       const payload = Object.fromEntries(formData.entries());
+    payload.sourcePage=location.pathname;payload.cluster=window.SwarmLeadMetrics.context().page_cluster;
       const response = await fetch(form.action, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },

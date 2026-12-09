@@ -40,6 +40,8 @@ async function rateLimited(request) {
 
 function normalize(raw) {
   return {
+    sourcePage: clean(raw.sourcePage,500),
+    cluster: clean(raw.cluster,80),
     name: clean(raw.name, 80),
     company: clean(raw.company, 100),
     email: clean(raw.email, 160).toLowerCase(),
@@ -63,6 +65,10 @@ async function sendLeadEmail(binding, payload, request) {
   const country = clean(request.cf?.country || "", 16);
   const subject = ["New usaeventpartner.com lead", payload.company, payload.event].filter(Boolean).join(" · ").slice(0,180);
   const text = [
+    "Source: SWARM",
+    payload.sourcePage ? `Page: ${payload.sourcePage}` : null,
+    payload.cluster ? `Cluster: ${payload.cluster}` : null,
+    "Site: usaeventpartner.com",
     "New USA Event Partner enquiry", "",
     `Name: ${payload.name}`, `Email: ${payload.email}`, `Company: ${payload.company}`,
     payload.event ? `Event / city / date: ${payload.event}` : null,
@@ -72,6 +78,7 @@ async function sendLeadEmail(binding, payload, request) {
   ].filter((line)=>line!==null).join("\n");
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.5;color:#111820;max-width:680px">
     <h2 style="margin:0 0 18px;color:#10233f">New USA Event Partner enquiry</h2>
+      <p>Source: SWARM${payload.sourcePage ? `<br>Page: ${htmlEscape(payload.sourcePage)}` : ""}${payload.cluster ? `<br>Cluster: ${htmlEscape(payload.cluster)}` : ""}</p>
     <table style="border-collapse:collapse;width:100%;margin-bottom:20px">
       <tr><td style="padding:5px 12px 5px 0;color:#667">Name</td><td><strong>${htmlEscape(payload.name)}</strong></td></tr>
       <tr><td style="padding:5px 12px 5px 0;color:#667">Email</td><td><a href="mailto:${htmlEscape(payload.email)}">${htmlEscape(payload.email)}</a></td></tr>
@@ -86,7 +93,7 @@ async function sendLeadEmail(binding, payload, request) {
 
   await binding.send({
     to: "order@swaggy.agency",
-    from: { email: "leads@usaeventpartner.com", name: "USA Event Partner" },
+    from: { email: "leads@usaeventpartner.com", name: "SWARM / usaeventpartner.com" },
     replyTo: { email: payload.email, name: payload.name },
     subject, text, html
   });
